@@ -15,6 +15,7 @@ class BuiltInSkillSource {
     'assets/skills/context_auditor/SKILL.md',
     'assets/skills/memory_curator/SKILL.md',
     'assets/skills/skill-creator/SKILL.md',
+    'assets/skills/call_summarizer/SKILL.md',
   ];
 
   final List<String> assetPaths;

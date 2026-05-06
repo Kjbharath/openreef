@@ -48,6 +48,7 @@ class LiteRtBridge {
   static const List<String> _gemma4E2bIdHints = <String>[
     'gemma-4-e2b',
     'gemma_4_e2b',
+    'kenjuclaw',
   ];
 
   String? get activeModelId => _activeModelId;
@@ -137,6 +138,10 @@ class LiteRtBridge {
       return PreferredBackend.npu;
     }
     final lower = modelId.toLowerCase();
+    if (lower.contains('qualcomm')) {
+      debugPrint('LiteRtBridge.initModel: forcing GPU backend for Qualcomm modelId=$modelId');
+      return PreferredBackend.gpu;
+    }
     for (final hint in _functionGemmaIdHints) {
       if (lower.contains(hint)) {
         debugPrint(

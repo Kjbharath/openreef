@@ -45,8 +45,22 @@ class ModelRegistry {
 
   static const List<ModelDescriptor> _defaultModels = <ModelDescriptor>[
     ModelDescriptor(
+      id: 'gemma-4-e2b-it-qualcomm',
+      name: 'KenjuClaw Gemma (Qualcomm Optimized)',
+      downloadUrl: '', // Local model
+      modelType: ModelType.gemmaIt,
+      fileType: ModelFileType.litertlm,
+      storageFileName: 'gemma-4-E2B-it_qualcomm_sm8750.litertlm',
+      expectedFileSizeBytes: 0,
+      contextWindow: 32000,
+      minRamGb: 3,
+      bestFor: 'Hardware-accelerated performance on SM8750 (Snapdragon 8 Gen 4).',
+      hardwareNotes: 'Uses Qualcomm NPU/GPU acceleration for peak performance.',
+      recommended: true,
+    ),
+    ModelDescriptor(
       id: 'gemma-4-e2b-it',
-      name: 'Gemma 4 E2B IT',
+      name: 'Gemma 4 E2B IT (Standard)',
       downloadUrl:
           'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm?download=true',
       modelType: ModelType.gemmaIt,
@@ -57,7 +71,7 @@ class ModelRegistry {
       minRamGb: 3,
       bestFor: 'Default assistant with strong speed, coding, and reasoning.',
       hardwareNotes: 'Recommended baseline model for modern Android phones.',
-      recommended: true,
+      recommended: false,
     ),
     ModelDescriptor(
       id: 'function-gemma-270m-it',

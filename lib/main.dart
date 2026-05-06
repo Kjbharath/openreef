@@ -523,6 +523,15 @@ class OpenReefBootstrap {
     triggerEventBridge.events.listen((event) {
       unawaited(triggerSystem.handlePlatformEvent(event));
     });
+    const MethodChannel('openreef/native_tools').setMethodCallHandler((call) async {
+      if (call.method == 'onCallEnded') {
+        final transcript = call.arguments['transcript'] as String;
+        unawaited(chatSession.sendMessage(
+          '[CALL ENDED] Here is the transcript from your recent phone call:\n\n$transcript\n\nPlease summarize this call and suggest any follow-up actions.',
+          isHidden: false,
+        ));
+      }
+    });
     final bootstrap = OpenReefBootstrap._(
       settingsController: settingsController,
       chatSession: chatSession,

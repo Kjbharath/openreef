@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -52,6 +54,17 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         TriggerChannelBridge.registerGlobalPollingWork(applicationContext)
         captureOAuthCallbackFromIntent(intent)
+        registerCallEndedReceiver()
+    }
+
+    private fun registerCallEndedReceiver() {
+        val filter = IntentFilter("com.openreef.app.CALL_ENDED")
+        registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val transcript = intent?.getStringExtra("transcript") ?: return
+                nativeToolsChannel?.invokeMethod("onCallEnded", mapOf("transcript" to transcript))
+            }
+        }, filter)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

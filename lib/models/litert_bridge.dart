@@ -577,6 +577,18 @@ class LiteRtBridge {
       );
     }
 
+    if (preferredBackend == PreferredBackend.npu) {
+      for (final budget in sortedBudgets) {
+        attempts.add(
+          _InitAttempt(
+            backend: PreferredBackend.gpu,
+            initTokenBudget: budget,
+            note: 'fallback-gpu',
+          ),
+        );
+      }
+    }
+
     if (preferredBackend != PreferredBackend.cpu) {
       for (final budget in sortedBudgets) {
         attempts.add(

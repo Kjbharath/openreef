@@ -330,7 +330,15 @@ class OpenReefBootstrap {
     );
 
     var modelReady = false;
-    final generationModelId = settingsController.settings.generationModelId;
+    var generationModelId = settingsController.settings.generationModelId;
+    if (generationModelId == null) {
+      final defaultModel = modelRegistry.defaultGenerationModel;
+      if (defaultModel != null) {
+        generationModelId = defaultModel.id;
+        settingsController.updateGenerationModelId(generationModelId);
+      }
+    }
+
     final installedModel = generationModelId == null
         ? null
         : await modelStorage.getInstalledModelByDescriptorId(
@@ -528,7 +536,6 @@ class OpenReefBootstrap {
         final transcript = call.arguments['transcript'] as String;
         unawaited(chatSession.sendMessage(
           '[CALL ENDED] Here is the transcript from your recent phone call:\n\n$transcript\n\nPlease summarize this call and suggest any follow-up actions.',
-          isHidden: false,
         ));
       }
     });

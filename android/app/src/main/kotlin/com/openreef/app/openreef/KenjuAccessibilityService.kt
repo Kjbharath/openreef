@@ -11,6 +11,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import android.util.Log
+import android.os.Build
+import android.telephony.TelephonyCallback
+import java.util.concurrent.Executor
 
 class KenjuAccessibilityService : AccessibilityService() {
 
@@ -33,44 +36,83 @@ class KenjuAccessibilityService : AccessibilityService() {
 
     private fun setupTelephonyListener() {
         val telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-        telephonyManager.listen(object : PhoneStateListener() {
-            override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                when (state) {
-                    TelephonyManager.CALL_STATE_OFFHOOK -> {
-                        Log.d(TAG, "Call Started")
-                        isCallActive = true
-                        transcriptBuffer.setLength(0)
-                    }
-                    TelephonyManager.CALL_STATE_IDLE -> {
-                        if (isCallActive) {
-                            Log.d(TAG, "Call Ended")
-                            isCallActive = false
-                            sendTranscriptToFlutter()
-                        }
-                    }
+        
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            telephonyManager.registerTelephonyCallback(mainExecutor, object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                override fun onCallStateChanged(state: Int) {
+                    handleCallState(state)
+                }
+            })
+        } else {
+            @Suppress("DEPRECATION")
+            telephonyManager.listen(object : PhoneStateListener() {
+                override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                    handleCallState(state)
+                }
+            }, PhoneStateListener.LISTEN_CALL_STATE)
+        }
+    }
+
+    private fun handleCallState(state: Int) {
+        when (state) {
+            TelephonyManager.CALL_STATE_OFFHOOK -> {
+                Log.d(TAG, "Call Started (OFFHOOK)")
+                isCallActive = true
+                transcriptBuffer.setLength(0)
+            }
+            TelephonyManager.CALL_STATE_IDLE -> {
+                if (isCallActive) {
+                    Log.d(TAG, "Call Ended (IDLE)")
+                    isCallActive = false
+                    sendTranscriptToFlutter()
                 }
             }
-        }, PhoneStateListener.LISTEN_CALL_STATE)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!isCallActive) return
 
+        val pkgName = event.packageName?.toString() ?: "unknown"
+        Log.d(TAG, "Accessibility Event: type=${event.eventType} package=$pkgName")
+
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             
-            val rootNode = rootInActiveWindow ?: return
-            findLiveCaptionText(rootNode)
+            val currentWindows = windows
+            Log.d(TAG, "Searching through ${currentWindows.size} windows")
+            
+            // Search all windows, not just the active one
+            for (window in currentWindows) {
+                val rootNode = window.root ?: continue
+                findLiveCaptionText(rootNode)
+            }
         }
     }
 
     private fun findLiveCaptionText(node: AccessibilityNodeInfo) {
-        // Live Caption usually has a specific package name or view structure
-        // On many devices, it's com.google.android.as
-        if (node.packageName == "com.google.android.as") {
-            val text = node.text?.toString()
-            if (!text.isNullOrBlank()) {
+        val pkgName = node.packageName?.toString() ?: ""
+        
+        // Listen to known Live Caption providers or specific view IDs
+        val viewId = node.viewIdResourceName ?: ""
+        val isLiveCaptionProvider = pkgName == "com.google.android.as" || 
+                                    pkgName == "com.google.audio.hearing.visualization.accessibility.scribe" ||
+                                    pkgName == "com.samsung.android.visionintelligence" ||
+                                    viewId.contains("live_caption_text")
+
+        if (isLiveCaptionProvider) {
+            val text = node.text?.toString() ?: ""
+            val contentDescription = node.contentDescription?.toString() ?: ""
+            val hintText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) node.hintText?.toString() ?: "" else ""
+            
+            if (text.isNotEmpty() || contentDescription.isNotEmpty() || hintText.isNotEmpty()) {
+                Log.d(TAG, "FOUND NODE TEXT: package=$pkgName viewId=$viewId text='$text' desc='$contentDescription' hint='$hintText'")
+            }
+            
+            if (text.isNotBlank()) {
                 updateTranscript(text)
+            } else if (contentDescription.isNotBlank()) {
+                updateTranscript(contentDescription)
             }
         }
 

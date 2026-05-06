@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_gemma/flutter_gemma.dart';
 import 'package:openreef/models/model_descriptor.dart';
 import 'package:openreef/models/model_registry.dart';
@@ -278,25 +279,29 @@ class ModelStorage {
     ModelDescriptor descriptor,
     File canonical,
   ) async {
-    if (await isValidInstalledFile(descriptor, file: canonical)) {
-      await _deleteDuplicateLegacyFiles(descriptor, canonical);
-      return;
-    }
-
-    final legacyFile = await _findValidLegacyFile(descriptor, canonical);
-    if (legacyFile == null) {
-      return;
-    }
-
-    await canonical.parent.create(recursive: true);
-    if (await canonical.exists()) {
-      await canonical.delete();
-    }
     try {
-      await legacyFile.rename(canonical.path);
-    } on FileSystemException {
-      await legacyFile.copy(canonical.path);
-      await legacyFile.delete();
+      if (await isValidInstalledFile(descriptor, file: canonical)) {
+        await _deleteDuplicateLegacyFiles(descriptor, canonical);
+        return;
+      }
+
+      final legacyFile = await _findValidLegacyFile(descriptor, canonical);
+      if (legacyFile == null) {
+        return;
+      }
+
+      await canonical.parent.create(recursive: true);
+      if (await canonical.exists()) {
+        await canonical.delete();
+      }
+      try {
+        await legacyFile.rename(canonical.path);
+      } on FileSystemException {
+        await legacyFile.copy(canonical.path);
+        await legacyFile.delete();
+      }
+    } catch (error) {
+      debugPrint('ModelStorage._promoteValidLegacyFile: failed for ${descriptor.id}: $error');
     }
   }
 
@@ -304,10 +309,18 @@ class ModelStorage {
     ModelDescriptor descriptor,
     File canonical,
   ) async {
-    for (final file in await _legacyCandidates(descriptor, canonical)) {
-      if (await isValidInstalledFile(descriptor, file: file)) {
-        return file;
+    try {
+      for (final file in await _legacyCandidates(descriptor, canonical)) {
+        try {
+          if (await isValidInstalledFile(descriptor, file: file)) {
+            return file;
+          }
+        } catch (_) {
+          // Skip inaccessible files.
+        }
       }
+    } catch (_) {
+      // Skip errors in candidate resolution.
     }
     return null;
   }
@@ -316,13 +329,24 @@ class ModelStorage {
     ModelDescriptor descriptor,
     File canonical,
   ) async {
-    for (final file in await _legacyCandidates(descriptor, canonical)) {
-      if (file.path == canonical.path || !await file.exists()) {
-        continue;
+    try {
+      for (final file in await _legacyCandidates(descriptor, canonical)) {
+        if (file.path == canonical.path) {
+          continue;
+        }
+        try {
+          if (!await file.exists()) {
+            continue;
+          }
+          if (await isValidInstalledFile(descriptor, file: file)) {
+            await file.delete();
+          }
+        } catch (_) {
+          // Skip inaccessible files.
+        }
       }
-      if (await isValidInstalledFile(descriptor, file: file)) {
-        await file.delete();
-      }
+    } catch (_) {
+      // Skip errors in candidate resolution.
     }
   }
 
@@ -335,13 +359,24 @@ class ModelStorage {
       descriptor.storageFileName,
       _urlFilename(descriptor.downloadUrl),
     };
-    return <File>[
+    final candidates = <File>[
       for (final name in names)
         if (name.isNotEmpty) File('${base.path}${Platform.pathSeparator}$name'),
       for (final name in names)
         if (name.isNotEmpty)
           File('${canonical.parent.path}${Platform.pathSeparator}$name'),
     ];
+
+    if (Platform.isAndroid) {
+      final downloads = Directory('/sdcard/Download');
+      for (final name in names) {
+        if (name.isNotEmpty) {
+          candidates.add(File('${downloads.path}${Platform.pathSeparator}$name'));
+        }
+      }
+    }
+
+    return candidates;
   }
 
   Future<List<File>> _backgroundDownloaderFiles(Directory base) async {
@@ -385,7 +420,14 @@ class ModelStorage {
   }
 
   String _urlFilename(String url) {
-    return Uri.tryParse(url)?.pathSegments.last ?? '';
+    if (url.isEmpty) {
+      return '';
+    }
+    final segments = Uri.tryParse(url)?.pathSegments;
+    if (segments == null || segments.isEmpty) {
+      return '';
+    }
+    return segments.last;
   }
 
   String _basename(String path) {

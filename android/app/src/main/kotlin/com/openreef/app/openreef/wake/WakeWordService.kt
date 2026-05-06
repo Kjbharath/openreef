@@ -56,6 +56,11 @@ class WakeWordService(
 
     fun isListening(): Boolean = listening
 
+    fun setSensitivity(value: Float) {
+        // PorcupineManager sensitivity is set at build time.
+        // For now, we'll just store it if we need to rebuild, or ignore.
+    }
+
     fun dispose() {
         stopListening()
         porcupineManager?.delete()
@@ -81,5 +86,9 @@ class WakeWordService(
 
         // Paste your Picovoice access key here before enabling wake-word audio.
         private const val PICOVOICE_ACCESS_KEY = PICOVOICE_PLACEHOLDER_KEY
+
+        fun isConfigured(context: Context): Boolean {
+            return PICOVOICE_ACCESS_KEY != PICOVOICE_PLACEHOLDER_KEY
+        }
     }
 }

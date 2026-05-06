@@ -33,6 +33,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,12 +60,18 @@ class MainActivity : FlutterActivity() {
 
     private fun registerCallEndedReceiver() {
         val filter = IntentFilter("com.openreef.app.CALL_ENDED")
-        registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                val transcript = intent?.getStringExtra("transcript") ?: return
-                nativeToolsChannel?.invokeMethod("onCallEnded", mapOf("transcript" to transcript))
-            }
-        }, filter)
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val transcript = intent?.getStringExtra("transcript") ?: return
+                    android.util.Log.d("MainActivity", "Received CALL_ENDED broadcast with transcript length: ${transcript.length}")
+                    nativeToolsChannel?.invokeMethod("onCallEnded", mapOf("transcript" to transcript))
+                }
+            },
+            filter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -668,10 +675,24 @@ class MainActivity : FlutterActivity() {
         val memoryInfo = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(memoryInfo)
         val freeRamGb = memoryInfo.availMem.toDouble() / (1024.0 * 1024.0 * 1024.0)
+        
+        // S25 Ultra (Snapdragon 8 Gen 4 / SM8750) NPU detection
+        val model = Build.MODEL ?: ""
+        val board = Build.BOARD ?: ""
+        val hardware = Build.HARDWARE ?: ""
+        
+        // Check for presence of Qualcomm dispatch library to avoid SIGABRT
+        val libDir = applicationInfo.nativeLibraryDir
+        val hasDispatchLib = File(libDir, "libsc_dispatch.so").exists() || 
+                           File(libDir, "libqnn_all_backends.so").exists()
+        
+        val isS25Ultra = (model.contains("S938") || board.contains("sm8750") || hardware.contains("qcom")) && hasDispatchLib
+        
         result.success(
             mapOf(
                 "freeRamGb" to freeRamGb,
-                "npuReady" to false,
+                "npuReady" to isS25Ultra,
+                "gpuReady" to true
             ),
         )
     }

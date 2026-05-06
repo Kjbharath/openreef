@@ -5,6 +5,7 @@ import 'package:openreef/memory/chat_session_record.dart';
 import 'package:openreef/memory/chat_session_repository.dart';
 import 'package:openreef/ui/chat/composer_models.dart';
 import 'package:openreef/ui/chat_session_port.dart';
+import 'package:openreef/main.dart';
 
 enum AppShellDestination { chat, settings, skills, automation, mcp, memory }
 
@@ -149,6 +150,7 @@ class ChatWorkspaceController extends ChangeNotifier
 
     _activeSession = nextSession;
     _activeSession!.chatSession.addListener(_handleActiveSessionChanged);
+    OpenReefBootstrap.activeSession = _activeSession!.chatSession;
     _destination = AppShellDestination.chat;
     notifyListeners();
   }

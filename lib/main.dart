@@ -534,7 +534,9 @@ class OpenReefBootstrap {
     const MethodChannel('openreef/native_tools').setMethodCallHandler((call) async {
       if (call.method == 'onCallEnded') {
         final transcript = call.arguments['transcript'] as String;
-        unawaited(chatSession.sendMessage(
+        final targetSession = OpenReefBootstrap.activeSession ?? chatSession;
+        debugPrint('DEBUG: Received onCallEnded in Flutter (Session: ${targetSession.hashCode}) with transcript length: ${transcript.length}');
+        unawaited(targetSession.sendMessage(
           '[CALL ENDED] Here is the transcript from your recent phone call:\n\n$transcript\n\nPlease summarize this call and suggest any follow-up actions.',
         ));
       }
@@ -623,6 +625,8 @@ class OpenReefBootstrap {
       return false;
     }
   }
+
+  static ChatSessionPort? activeSession;
 
   static DatabaseFactory _resolveDatabaseFactory() {
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {

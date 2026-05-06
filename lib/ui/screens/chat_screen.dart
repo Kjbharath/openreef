@@ -10,6 +10,7 @@ import 'package:openreef/ui/chat_session_port.dart';
 import 'package:openreef/ui/viewmodels/chat_viewmodels.dart';
 import 'package:openreef/ui/widgets/execution_trace/execution_trace_view.dart';
 import 'package:openreef/ui/widgets/execution_trace/streaming_assistant_bubble.dart';
+import 'package:openreef/ui/widgets/call_summary_bubble.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -296,6 +297,12 @@ class _ChatScreenState extends State<ChatScreen> {
       animation: widget.chatSession,
       builder: (context, child) {
         final messages = widget.chatSession.messages;
+        debugPrint('DEBUG: ChatScreen build (Session: ${widget.chatSession.hashCode}) - messages.length: ${messages.length}');
+        for (var i = 0; i < messages.length; i++) {
+          if (messages[i].text.contains('[CALL ENDED]')) {
+            debugPrint('DEBUG: Found [CALL ENDED] at index $i');
+          }
+        }
         final trace = widget.chatSession is ExecutionTraceCapableChatSession
             ? (widget.chatSession as ExecutionTraceCapableChatSession)
                   .executionTrace
@@ -360,6 +367,31 @@ class _ChatScreenState extends State<ChatScreen> {
                       index - activities.length - (trace != null ? 1 : 0);
                   if (messageIndex < messages.length) {
                     final message = messages[messageIndex];
+                    
+                    // Detect Call Summary blocks
+                    if (message.text.contains('[CALL ENDED]')) {
+                      final transcript = message.text.split('[CALL ENDED]').last.trim();
+                      // Find the next message from the agent which should be the summary
+                      String summaryText = 'Analyzing call...';
+                      if (messageIndex + 1 < messages.length) {
+                        summaryText = messages[messageIndex + 1].text;
+                      }
+                      
+                      return CallSummaryBubble(
+                        transcript: transcript,
+                        summary: summaryText,
+                        chatSession: widget.chatSession,
+                        approval: widget.chatSession.pendingApprovalOrNull != null 
+                            ? ApprovalViewModel.fromDomain(widget.chatSession.pendingApprovalOrNull!)
+                            : null,
+                      );
+                    }
+                    
+                    // Skip the summary text if it's already shown in the CallSummaryBubble
+                    if (messageIndex > 0 && messages[messageIndex - 1].text.contains('[CALL ENDED]')) {
+                      return const SizedBox.shrink();
+                    }
+
                     return _MessageBubble(
                       viewModel: MessageViewModel.fromDomain(message),
                     );
